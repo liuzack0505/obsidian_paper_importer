@@ -1,11 +1,16 @@
 <script lang="ts">
 	interface Props {
-		onkeypress?: (event: KeyboardEvent, paperUri: string) => void;
+		onkeypress?: (
+			event: KeyboardEvent,
+			paperUri: string,
+			folderName: string
+		) => void;
 		states: Record<string, any>;
 		downloadPdf?: boolean;
 	}
 	let { onkeypress, states, downloadPdf = true }: Props = $props();
 
+	let folderName: string = $state("");
 	let paperUri: string = $state("");
 	let logContainer: HTMLDivElement | null = $state(null);
 
@@ -67,18 +72,28 @@
 	{downloadPdf ? "Import Paper from arXiv" : "Import Metadata from arXiv"}
 </h4>
 <p style="margin-bottom: 20px; color: grey;">
-	Enter the arXiv ID or URL of the paper you want to import.
+	Enter a folder name and the arXiv ID or URL of the paper you want to import.
 	{downloadPdf
-		? "The PDF will be downloaded and metadata will be created."
-		: "Only metadata will be imported, no PDF download."}
+		? "The PDF and note will be saved in the folder you provide."
+		: "Only the note will be imported, no PDF download."}
 	Press Enter to confirm.
 </p>
 
 <input
 	type="text"
+	bind:value={folderName}
+	onkeypress={(event: KeyboardEvent) => {
+		onkeypress?.(event, paperUri, folderName);
+	}}
+	placeholder="Folder name, for example: paper"
+	style="width: 100%; margin-bottom: 10px;"
+/>
+
+<input
+	type="text"
 	bind:value={paperUri}
 	onkeypress={(event: KeyboardEvent) => {
-		onkeypress?.(event, paperUri);
+		onkeypress?.(event, paperUri, folderName);
 	}}
 	placeholder="arXiv ID or URL"
 	style="width: 100%;"

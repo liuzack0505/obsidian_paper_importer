@@ -22,27 +22,14 @@ export class PaperImporterSettingTab extends PluginSettingTab {
 		containerEl.empty();
 
 		new Setting(containerEl)
-			.setName("PDF folder")
-			.setDesc("Folder to save imported PDFs")
+			.setName("Target folder")
+			.setDesc("Imported paper folders will be created inside this folder.")
 			.addText((text) =>
 				text
-					.setPlaceholder("Example: Assets")
-					.setValue(this.plugin.settings.pdfFolder)
+					.setPlaceholder("Example: Literature Notes")
+					.setValue(this.plugin.settings.targetFolder)
 					.onChange(async (value) => {
-						this.plugin.settings.pdfFolder = value;
-						await this.plugin.saveSettings();
-					})
-			);
-
-		new Setting(containerEl)
-			.setName("Note folder")
-			.setDesc("Folder to save auto-generated notes for imported PDFs")
-			.addText((text) =>
-				text
-					.setPlaceholder("Example: Notes")
-					.setValue(this.plugin.settings.noteFolder)
-					.onChange(async (value) => {
-						this.plugin.settings.noteFolder = value;
+						this.plugin.settings.targetFolder = value;
 						await this.plugin.saveSettings();
 					})
 			);
@@ -110,18 +97,19 @@ export class PaperImporterSettingTab extends PluginSettingTab {
 			await this.app.vault.adapter.write(templatePath, DEFAULT_TEMPLATE);
 			new Notice(`Template file created: ${templatePath}`);
 		} catch (error) {
-			new Notice(`Failed to create template file: ${error.message}`);
+			new Notice(
+				`Failed to create template file: ${error instanceof Error ? error.message : String(error)
+				}`
+			);
 		}
 	}
 }
 // Remember to rename these classes and interfaces!
 export interface PaperImporterPluginSettings {
-	pdfFolder: string;
-	noteFolder: string;
+	targetFolder: string;
 	templateFilePath: string;
 }
 export const DEFAULT_SETTINGS: PaperImporterPluginSettings = {
-	pdfFolder: "Assets",
-	noteFolder: "Literature Notes",
+	targetFolder: "Literature Notes",
 	templateFilePath: "",
 };

@@ -61,11 +61,12 @@ function sanitizeFilename(filename: string): string {
 
 function formatDateForObsidian(dateString: string): string {
 	const date = new Date(dateString);
+	const pad2 = (value: number): string => (value < 10 ? `0${value}` : String(value));
 	const year = date.getUTCFullYear();
-	const month = String(date.getUTCMonth() + 1).padStart(2, "0");
-	const day = String(date.getUTCDate()).padStart(2, "0");
-	const hours = String(date.getUTCHours()).padStart(2, "0");
-	const minutes = String(date.getUTCMinutes()).padStart(2, "0");
+	const month = pad2(date.getUTCMonth() + 1);
+	const day = pad2(date.getUTCDate());
+	const hours = pad2(date.getUTCHours());
+	const minutes = pad2(date.getUTCMinutes());
 
 	return `${year}-${month}-${day}T${hours}:${minutes}`;
 }
@@ -97,7 +98,11 @@ export class ImportModal extends Modal {
 			props: {
 				states: this.states,
 				downloadPdf: this.downloadPdf,
-				onkeypress: async (e: KeyboardEvent, paperUri: string) => {
+				onkeypress: async (
+					e: KeyboardEvent,
+					paperUri: string,
+					folderName: string
+				) => {
 					if (e.key === "Enter") {
 						// Reset progress and messages
 						this.states.downloadProgress = 0;
@@ -114,18 +119,18 @@ export class ImportModal extends Modal {
 							arxivId = this.extractArxivId(paperUri);
 						} catch (error) {
 							this.states.downloadProgress = 0;
-							new Notice(error.message);
+							new Notice(
+								error instanceof Error ? error.message : String(error)
+							);
 							return;
 						}
 
 						try {
-							const [notePath, _] =
-								await this.searchAndImportPaper(arxivId);
-							await this.app.workspace.openLinkText(
-								notePath,
-								"",
-								true
+							const [notePath, _] = await this.searchAndImportPaper(
+								arxivId,
+								folderName
 							);
+							await this.app.workspace.openLinkText(notePath, "", true);
 						} catch (error) {
 							this.states.downloadProgress = 0;
 							return;
@@ -154,33 +159,57 @@ export class ImportModal extends Modal {
 		}
 	}
 
-	async searchAndImportPaper(arxivId: string): Promise<[string, string]> {
+	async searchAndImportPaper(
+		arxivId: string,
+		folderName: string
+	): Promise<[string, string]> {
 		const paper = await searchPaper(arxivId);
+		const { folderPath, outputName } = await this.getOrCreatePaperFolder(
+			folderName,
+			paper.title
+		);
 
 		let pdfPath = "";
 
 		if (this.downloadPdf) {
-			pdfPath = await this.downloadPdfFile(paper);
+			pdfPath = await this.downloadPdfFile(folderPath, outputName, paper.pdfUrl);
 		}
 
-		const notePath = await this.createNoteFromPaper(paper, pdfPath);
+		const notePath = await this.createNoteFromPaper(paper, pdfPath, folderPath, outputName);
 
 		this.states.downloadProgress = 100;
 		return [notePath, pdfPath];
 	}
 
-	private async downloadPdfFile(paper: any): Promise<string> {
-		const pdfFolder = normalizePath(this.settings.pdfFolder);
-
-		let pdfFolderPath = this.app.vault.getFolderByPath(pdfFolder)!;
-		if (!pdfFolderPath) {
-			pdfFolderPath = await this.app.vault.createFolder(pdfFolder);
-		}
-
-		const pdfFilename = sanitizeFilename(
-			`${paper.title} (${paper.paperId}).pdf`
+	private async getOrCreatePaperFolder(
+		folderName: string,
+		title: string
+	): Promise<{ folderPath: string; outputName: string }> {
+		const outputName =
+			sanitizeFilename(folderName) ||
+			sanitizeFilename(title.split(":")[0]?.trim() || title) ||
+			"paper";
+		const folderPath = normalizePath(
+			[this.settings.targetFolder?.trim() || "", outputName].filter(Boolean).join("/")
 		);
-		const pdfPath = normalizePath(`${pdfFolderPath.path}/${pdfFilename}`);
+		const parts = folderPath.split("/").filter(Boolean);
+		let currentPath = "";
+		for (const part of parts) {
+			currentPath = currentPath ? `${currentPath}/${part}` : part;
+			if (!this.app.vault.getFolderByPath(currentPath)) {
+				await this.app.vault.createFolder(currentPath);
+			}
+		}
+		return { folderPath, outputName };
+	}
+
+	private async downloadPdfFile(
+		paperFolder: string,
+		outputName: string,
+		pdfUrl: string
+	): Promise<string> {
+		const pdfFilename = `${outputName}.pdf`;
+		const pdfPath = normalizePath(`${paperFolder}/${pdfFilename}`);
 
 		// Check if PDF already exists
 		const pdfExists = await this.app.vault.adapter.exists(pdfPath);
@@ -200,7 +229,7 @@ export class ImportModal extends Modal {
 		this.states.logs.push(["info", "Starting PDF download..."]);
 
 		try {
-			const response = await fetch(paper.pdfUrl);
+			const response = await fetch(pdfUrl);
 			if (!response.ok) {
 				throw new Error(
 					`Failed to download PDF: ${response.statusText}`
@@ -253,7 +282,7 @@ export class ImportModal extends Modal {
 			this.states.downloadProgress = 0;
 			this.states.logs.push([
 				"error",
-				`PDF download failed: ${error.message}`,
+				`PDF download failed: ${error instanceof Error ? error.message : String(error)}`,
 			]);
 			throw error;
 		}
@@ -264,21 +293,12 @@ export class ImportModal extends Modal {
 
 	private async createNoteFromPaper(
 		paper: any,
-		pdfPath: string
+		pdfPath: string,
+		paperFolder: string,
+		outputName: string
 	): Promise<string> {
-		const noteFolder = normalizePath(this.settings.noteFolder);
-
-		let noteFolderPath = this.app.vault.getFolderByPath(noteFolder)!;
-		if (!noteFolderPath) {
-			noteFolderPath = await this.app.vault.createFolder(noteFolder);
-		}
-
-		const noteFilename = sanitizeFilename(
-			`${paper.title} (${paper.paperId}).md`
-		);
-		const notePath = normalizePath(
-			`${noteFolderPath.path}/${noteFilename}`
-		);
+		const noteFilename = `${outputName}.md`;
+		const notePath = normalizePath(`${paperFolder}/${noteFilename}`);
 
 		// Check if note already exists
 		const noteExists = await this.app.vault.adapter.exists(notePath);
@@ -293,7 +313,7 @@ export class ImportModal extends Modal {
 		const template = await this.loadTemplate();
 
 		// Determine PDF link format based on whether we downloaded the PDF
-		const pdfLink = pdfPath ? `[[${pdfPath}]]` : `${paper.pdfUrl}`;
+		const pdfLink = pdfPath ? `[[${outputName}.pdf]]` : `${paper.pdfUrl}`;
 
 		const noteContent = template
 			.replace(/{{\s*paper_id\s*}}/g, paper.paperId)
@@ -317,21 +337,12 @@ export class ImportModal extends Modal {
 	}
 
 	private async loadTemplate(): Promise<string> {
-		if (
-			this.settings.templateFilePath &&
-			this.settings.templateFilePath.trim()
-		) {
+		if (this.settings.templateFilePath && this.settings.templateFilePath.trim()) {
 			try {
-				const templatePath = normalizePath(
-					this.settings.templateFilePath
-				);
-				const exists = await this.app.vault.adapter.exists(
-					templatePath
-				);
+				const templatePath = normalizePath(this.settings.templateFilePath);
+				const exists = await this.app.vault.adapter.exists(templatePath);
 				if (exists) {
-					const template = await this.app.vault.adapter.read(
-						templatePath
-					);
+					const template = await this.app.vault.adapter.read(templatePath);
 					this.states.logs.push([
 						"info",
 						`Using custom template: ${templatePath}`,
@@ -344,10 +355,7 @@ export class ImportModal extends Modal {
 					]);
 				}
 			} catch (error) {
-				this.states.logs.push([
-					"error",
-					`Failed to read template file: ${error.message}, using default template`,
-				]);
+				this.states.logs.push(["error", `Failed to read template file: ${error instanceof Error ? error.message : String(error)}, using default template`]);
 			}
 		}
 
