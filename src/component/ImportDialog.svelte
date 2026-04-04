@@ -72,10 +72,12 @@
 	{downloadPdf ? "Import Paper from arXiv" : "Import Metadata from arXiv"}
 </h4>
 <p style="margin-bottom: 20px; color: grey;">
-	Enter a folder name and the arXiv ID or URL of the paper you want to import.
+	{downloadPdf
+		? "Enter a folder name and the arXiv ID or URL of the paper you want to import."
+		: "Enter an MD name and the arXiv ID or URL of the paper you want to import."}
 	{downloadPdf
 		? "The PDF and note will be saved in the folder you provide."
-		: "Only the note will be imported, no PDF download."}
+		: "Only the note will be imported, and it will be saved directly in the target folder."}
 	Press Enter to confirm.
 </p>
 
@@ -85,7 +87,7 @@
 	onkeypress={(event: KeyboardEvent) => {
 		onkeypress?.(event, paperUri, folderName);
 	}}
-	placeholder="Folder name, for example: paper"
+	placeholder={downloadPdf ? "Folder name, for example: paper" : "MD name, for example: paper"}
 	style="width: 100%; margin-bottom: 10px;"
 />
 

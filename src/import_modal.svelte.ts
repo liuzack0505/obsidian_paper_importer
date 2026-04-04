@@ -190,7 +190,11 @@ export class ImportModal extends Modal {
 			sanitizeFilename(title.split(":")[0]?.trim() || title) ||
 			"paper";
 		const folderPath = normalizePath(
-			[this.settings.targetFolder?.trim() || "", outputName].filter(Boolean).join("/")
+			this.downloadPdf
+				? [this.settings.targetFolder?.trim() || "", outputName]
+					.filter(Boolean)
+					.join("/")
+				: this.settings.targetFolder?.trim() || ""
 		);
 		const parts = folderPath.split("/").filter(Boolean);
 		let currentPath = "";
@@ -208,8 +212,7 @@ export class ImportModal extends Modal {
 		outputName: string,
 		pdfUrl: string
 	): Promise<string> {
-		const pdfFilename = `${outputName}.pdf`;
-		const pdfPath = normalizePath(`${paperFolder}/${pdfFilename}`);
+		const pdfPath = normalizePath([paperFolder, `${outputName}.pdf`].filter(Boolean).join("/"));
 
 		// Check if PDF already exists
 		const pdfExists = await this.app.vault.adapter.exists(pdfPath);
@@ -219,7 +222,7 @@ export class ImportModal extends Modal {
 				`PDF already exists: ${pdfPath}. Skipping download.`,
 			]);
 			new Notice(
-				`PDF already exists: ${pdfFilename}. Using existing file.`
+				`PDF already exists: ${outputName}.pdf. Using existing file.`
 			);
 			return pdfPath; // Return the existing PDF path instead of throwing an error
 		}
@@ -297,15 +300,14 @@ export class ImportModal extends Modal {
 		paperFolder: string,
 		outputName: string
 	): Promise<string> {
-		const noteFilename = `${outputName}.md`;
-		const notePath = normalizePath(`${paperFolder}/${noteFilename}`);
+		const notePath = normalizePath([paperFolder, `${outputName}.md`].filter(Boolean).join("/"));
 
 		// Check if note already exists
 		const noteExists = await this.app.vault.adapter.exists(notePath);
 		if (noteExists) {
 			this.states.logs.push(["warn", `Note already exists: ${notePath}`]);
 			new Notice(
-				`Note already exists: ${noteFilename}. Opening existing note.`
+				`Note already exists: ${outputName}.md. Opening existing note.`
 			);
 			return notePath; // Return the existing note path instead of creating a new one
 		}
